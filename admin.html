@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Projektkezelő — YTA honlap</title>
+    <meta name="robots" content="noindex, nofollow">
+    <link rel="icon" href="assets/logo.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+    <style>
+        .admin { max-width: 1100px; margin: 0 auto; padding: 60px 28px 90px; }
+        .admin h1 { font-size: 2.2rem; margin-bottom: 8px; }
+        .admin .sub { color: var(--ink-mute); margin-bottom: 32px; font-size: 1.05rem; }
+        .admin h2 { font-size: 1.35rem; margin-top: 56px; margin-bottom: 24px; padding-bottom: 0; }
+        .back { display: inline-block; margin-bottom: 32px; text-decoration: none; font-weight: 600; color: var(--green); }
+        .admin-lock {
+            background: var(--green-soft); border-left: 4px solid var(--green);
+            padding: 14px 18px; border-radius: 0 6px 6px 0; margin: 0 0 32px;
+            font-size: 14.5px; color: var(--ink-soft);
+        }
+        .admin-setup {
+            background: var(--red-soft); border-left: 4px solid var(--red);
+            padding: 18px 22px; border-radius: 0 6px 6px 0; margin: 0 0 32px;
+            font-size: 15px; color: var(--ink-soft);
+        }
+        .admin-setup ol { margin: 12px 0 0; padding-left: 20px; display: grid; gap: 8px; }
+        .admin-actions { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
+        #sheet-frame {
+            width: 100%; height: 72vh; border: 1px solid var(--line);
+            border-radius: var(--radius-lg); background: #fff;
+        }
+        .frame-hint { font-size: 13px; color: var(--ink-mute); margin-top: 10px; }
+        .preview-empty {
+            padding: 32px; border: 1px dashed var(--line-strong);
+            border-radius: var(--radius-lg); color: var(--ink-mute);
+            text-align: center; font-size: 15px;
+        }
+        code { font-family: ui-monospace, Consolas, monospace; background: var(--bg-soft);
+               border: 1px solid var(--line); border-radius: 4px; padding: 2px 6px; font-size: 13px; }
+    </style>
+</head>
+<body>
+    <main class="admin">
+        <a class="back" href="index.html">← Vissza a honlapra</a>
+        <h1>Projektkezelő</h1>
+        <p class="sub">Az „Available projects" kártyák kezelése — a honlap tulajdonosának.</p>
+
+        <div class="admin-lock">
+            🔒 <strong>Ki tud itt szerkeszteni?</strong> Ezt az oldalt bárki megnyithatja,
+            de a projekteket csak az tudja módosítani, akinek a Google‑táblázathoz
+            szerkesztési jogot adtál. A belépést és a jogosultságot a Google ellenőrzi —
+            más látogató legfeljebb egy „hozzáférés kérése" képernyőt lát.
+        </div>
+
+        <!-- Ha még nincs bekötve a táblázat -->
+        <div id="not-configured" class="admin-setup" hidden>
+            <strong>Még nincs táblázat bekötve.</strong> A honlap jelenleg a beépített
+            alapprojekteket mutatja. Az egyszeri beállításhoz:
+            <ol>
+                <li>Kövesd a <a href="szerkesztes.html">Szerkesztési útmutató</a> lépéseit
+                    (kész import‑fájl: <code>projektek-import.csv</code>).</li>
+                <li>A közzétett CSV‑linket illeszd a <code>projects.js</code> fájl
+                    <code>PROJECTS_SHEET_CSV</code> sorába.</li>
+                <li>A táblázat normál (böngészősávból másolt) címét pedig a
+                    <code>PROJECTS_SHEET_EDIT_URL</code> sorba — ettől jelenik meg itt
+                    a beágyazott szerkesztő.</li>
+            </ol>
+        </div>
+
+        <!-- Beágyazott táblázat-szerkesztő -->
+        <section id="editor" hidden>
+            <div class="admin-actions">
+                <a id="open-sheet" class="btn btn-primary" target="_blank" rel="noopener">Táblázat megnyitása új lapon ↗</a>
+                <button id="reload" class="btn btn-ghost" type="button">Előnézet frissítése</button>
+            </div>
+            <iframe id="sheet-frame" title="Projektek táblázata"></iframe>
+            <p class="frame-hint">
+                Ha a beágyazott nézet nem töltene be, használd a „Táblázat megnyitása új
+                lapon" gombot — a szerkesztés ugyanúgy működik. A mentés automatikus;
+                a honlap kb. 5 percen belül átveszi a módosításokat.
+            </p>
+        </section>
+
+        <!-- Élő előnézet -->
+        <section id="preview">
+            <h2>Előnézet — így jelenik meg a honlapon</h2>
+            <div class="opportunities"></div>
+            <p id="preview-note" class="preview-empty" hidden></p>
+        </section>
+    </main>
+
+    <script src="projects.js"></script>
+    <script>
+        document.addEventListener("DOMContentLoaded", function () {
+            var configured = typeof PROJECTS_SHEET_CSV !== "undefined" && PROJECTS_SHEET_CSV;
+            var editUrl = typeof PROJECTS_SHEET_EDIT_URL !== "undefined" ? PROJECTS_SHEET_EDIT_URL : "";
+            var note = document.getElementById("preview-note");
+
+            if (!configured) {
+                document.getElementById("not-configured").hidden = false;
+                note.hidden = false;
+                note.textContent = "Nincs bekötött táblázat — a honlap most a beépített alapprojekteket mutatja.";
+                return;
+            }
+
+            var editor = document.getElementById("editor");
+            editor.hidden = false;
+            if (editUrl) {
+                document.getElementById("open-sheet").href = editUrl;
+                document.getElementById("sheet-frame").src = editUrl;
+            } else {
+                document.getElementById("open-sheet").hidden = true;
+                document.getElementById("sheet-frame").hidden = true;
+            }
+            document.getElementById("reload").addEventListener("click", function () {
+                location.reload();
+            });
+
+            // Ha 4 mp után sincs kártya, a CSV nem töltődött be
+            setTimeout(function () {
+                if (!document.querySelector(".opportunities .opp")) {
+                    note.hidden = false;
+                    note.textContent = "Az előnézet nem töltődött be — ellenőrizd, hogy a táblázat közzé van-e téve (Fájl → Megosztás → Közzététel az interneten).";
+                }
+            }, 4000);
+        });
+    </script>
+</body>
+</html>
